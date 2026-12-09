@@ -4,6 +4,29 @@
 >
 > Versões alternativas: [`reports/relatorio.docx`](reports/relatorio.docx) | [`reports/relatorio.md`](reports/relatorio.md) | [Relatório da Parte 1 (`reports/relatorio_parte1.md`)](reports/relatorio_parte1.md)
 
+> **Pipeline completo de Big Data**, do download ao painel: Hadoop (HDFS), Spark, Supabase (PostgreSQL), MongoDB Atlas e Streamlit. Mede a abstenção nas eleições brasileiras de 2012 a 2024 e compara tecnologias de processamento e consulta.
+
+![Painel Streamlit com a aba Visão geral: filtros de fonte, período, turno, região, UF e faixa etária, indicadores da eleição de 2024 e tabela com a abstenção de 2012 a 2024](reports/figuras/painel_visao_geral_supabase.png)
+
+## Resultados em resumo
+
+- A abstenção no 1º turno subiu de 16,4% (2012) para 21,7% (2024), com pico de 23,1% em 2020, e é maior aos 70 anos ou mais (51,1% em 2024).
+- O processamento distribuído não foi mais rápido: com 13,5 GB de CSV, o DuckDB levou 21 s numa máquina, o Spark 51 a 54 s e o pandas ficou sem memória neste host. O Spark só mostrou ganho ao passar de 1 para 4 executores (2,3 vezes).
+- O Supabase respondeu às dez consultas analíticas em 0,09 a 0,36 s e o MongoDB em 0,62 a 11,1 s, com os mesmos resultados e 89 MB contra 304 MB.
+- Recomendação do relatório: Spark com Parquet para construir a Gold e Supabase para servir o painel.
+
+## Stack
+
+| Camada | Tecnologia | Por quê |
+|---|---|---|
+| Parte 1 | pandas e DuckDB | Cabem numa máquina e foram a linha de base da comparação. |
+| Armazenamento e processamento | HDFS, Spark 3.5 e YARN em Docker Compose | Cluster local em Docker; a Silver e a Gold saem em Parquet particionado, que o Spark lê e escreve bem. |
+| Modelo | Bronze, Silver e Gold com esquema estrela | A fato tem 43.404.730 células de perfil; as dimensões são materializadas na Gold. |
+| Camada de serviço | Supabase (PostgreSQL) e MongoDB Atlas | Comparar o modelo relacional e o de documentos com a mesma amostra de 1%. |
+| Painel | Streamlit, com usuários somente leitura | Credenciais só em `st.secrets` e consultas com filtros aplicados no banco. |
+
+## Visão geral
+
 Projeto da disciplina de Big Data sobre comparecimento e abstenção nas eleições brasileiras. A base é o perfil de comparecimento e abstenção do TSE, cruzado com população, PIB e lista de municípios do IBGE.
 
 A Parte 1 (coleta, EDA, limpeza e visualizações) trata 2018 a 2024 com pandas e DuckDB: 31.633.820 linhas, 8,3 GB em CSV. A Parte 2 leva a série de 2012 a 2024 para um cluster Hadoop e Spark em Docker, organiza os dados em camadas Bronze, Silver e Gold (esquema estrela com 43.404.730 células de perfil na fato), publica uma amostra de 1% da fato e as tabelas agregadas no Supabase (PostgreSQL) e no MongoDB Atlas, mostra tudo num painel Streamlit e mede o desempenho de cada tecnologia em 12 experimentos. A Bronze tem 57.763.381 linhas brutas, contando o perfil do eleitorado de 2024, que entra como fonte complementar para passar de 50 milhões.
@@ -165,9 +188,7 @@ Para rodar local, crie `.streamlit/secrets.toml` a partir de `.streamlit/secrets
 .venv/Scripts/python.exe -m streamlit run app/streamlit_app.py
 ```
 
-Painel publicado: `<a preencher no deploy>`.
-
-Para o deploy no Streamlit Community Cloud: arquivo principal `app/streamlit_app.py`, Python 3.11 ou 3.12, dependências em `app/requirements.txt`. Em "Secrets", cole a seção `[supabase]` com `url` e a seção `[mongodb]` com `uri` e `db`, usando os usuários `painel_leitura` (o layout está em `.streamlit/secrets.toml.example`). Como o Supabase gratuito pausa depois de 7 dias sem uso, acesse o painel na véspera da apresentação.
+Para o deploy no Streamlit Community Cloud: arquivo principal `app/streamlit_app.py`, Python 3.11 ou 3.12, dependências em `app/requirements.txt`. Em "Secrets", cole a seção `[supabase]` com `url` e a seção `[mongodb]` com `uri` e `db`, usando os usuários `painel_leitura` (o layout está em `.streamlit/secrets.toml.example`). Como o Supabase gratuito pausa depois de 7 dias sem uso, acesse o painel antes de qualquer demonstração.
 
 ## Tempo e espaço medidos
 
@@ -225,8 +246,7 @@ Depois, no Word: abrir `relatorio.docx` e salvar como PDF. O relatório da Parte
 |---|---|
 | Notebooks | [`notebooks/01_ingestao` a `06_visualizacoes`](notebooks/), mais a Parte 1 revisada em [`etapa1.ipynb`](notebooks/etapa1.ipynb) |
 | Relatório integrado (até 20 páginas, sem anexos) | **[`reports/relatorio.pdf`](reports/relatorio.pdf)**, [`reports/relatorio.docx`](reports/relatorio.docx) e [`reports/relatorio.md`](reports/relatorio.md); [relatório da Parte 1](reports/relatorio_parte1.md) |
-| Painel Streamlit | código em [`app/`](app/) com `requirements.txt`; link: `<a preencher no deploy>` |
-| Apresentação de 15 minutos | a fazer, depois da entrega do relatório |
+| Painel Streamlit | código em [`app/`](app/) com `requirements.txt` (sem deploy público) |
 | Código e scripts de ingestão, carga e benchmark | [`hdfs/`](hdfs/), [`spark/`](spark/), [`warehouse/`](warehouse/), [`supabase/`](supabase/), [`mongodb/`](mongodb/), [`benchmarks/`](benchmarks/) |
 | Cluster | [`docker-compose.yml`](docker-compose.yml), [`docker/`](docker/) e [hdfs/README.md](hdfs/README.md) |
 | Diagrama do modelo dimensional e dicionário da Gold | [diagrama](reports/figuras/modelo_dimensional.png) e [dicionário](reports/dicionario_gold.md) |
@@ -240,3 +260,9 @@ Depois, no Word: abrir `relatorio.docx` e salvar como PDF. O relatório da Parte
 ## Fontes e licenças
 
 TSE, [Portal de Dados Abertos](https://dadosabertos.tse.jus.br), conjuntos "Comparecimento e Abstenção" e "Perfil do Eleitorado" (CC-BY). IBGE, SIDRA (tabelas 6579, 4709 e 5938) e API de localidades. De-para de municípios TSE → IBGE: [betafcc/Municipios-Brasileiros-TSE](https://github.com/betafcc/Municipios-Brasileiros-TSE), com um par acrescentado no código (73709 → 5101837). Detalhes em [reports/fontes.md](reports/fontes.md).
+
+## Créditos e licença
+
+Projeto das Etapas 1 e 2 da disciplina de Big Data. Os enunciados estão em `Projeto - Descrição da Etapa 1 (2).pdf` e `Projeto - Descrição da Etapa 2.pdf`, na raiz do repositório. Autoria dos commits: Gustavo Romagnoli Mazur ([gustavo-mazur](https://github.com/gustavo-mazur)).
+
+O repositório ainda não tem arquivo de licença. Os dados do TSE e do IBGE seguem as licenças das fontes, descritas em [reports/fontes.md](reports/fontes.md).
